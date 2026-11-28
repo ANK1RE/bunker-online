@@ -83,7 +83,7 @@ export function Landing() {
             <BookOpen size={14} /> Правила
           </Button>
           <a
-            href="https://github.com"
+            href="https://github.com/ANK1RE/bunker-online"
             target="_blank"
             rel="noreferrer"
             className="hidden h-8 items-center gap-1.5 rounded-lg px-3 text-xs text-bunker-300 transition hover:bg-bunker-800 hover:text-bunker-100 sm:flex"
