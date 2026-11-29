@@ -1,11 +1,16 @@
+import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import type { GameAction, RoomState } from "../types";
 
-export const PEER_PREFIX = "bunker_v2";
+export const PEER_PREFIX = "bunker_v3";
 
-const NTFY_BASE =
-  (import.meta.env.VITE_NTFY_URL as string | undefined)?.replace(/\/+$/, "") ||
-  "https://ntfy.sh";
-const NTFY_WS_BASE = NTFY_BASE.replace(/^http/, "ws");
+// Supabase project used only for the WebRTC handshake (Realtime Broadcast).
+// The publishable key is public by design; override via env when forking.
+const SUPABASE_URL =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
+  "https://xjojrytdytgcimwfxokc.supabase.co";
+const SUPABASE_KEY =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
+  "sb_publishable_mTNt-2B_ZxdppldLN_dhCA_JrRJvOr8";
 
 export function hostTopic(code: string): string {
   return `${PEER_PREFIX}_${code.toLowerCase()}_host`;
@@ -13,6 +18,12 @@ export function hostTopic(code: string): string {
 
 export function clientTopic(code: string, playerId: string): string {
   return `${PEER_PREFIX}_${code.toLowerCase()}_c_${playerId.toLowerCase()}`;
+}
+
+// One shared Realtime Broadcast channel per room: host and every client
+// subscribe to it and filter messages by the `to` field.
+export function roomTopic(code: string): string {
+  return `${PEER_PREFIX}_${code.toLowerCase()}`;
 }
 
 export type WireMessage =
@@ -30,16 +41,11 @@ export type WireMessage =
 
 type SignalPayload =
   | {
-      type: "hello";
+      type: "join";
       playerId: string;
       name: string;
       avatar: string;
       rejoin?: boolean;
-      session: string;
-    }
-  | {
-      type: "offer";
-      from: string;
       session: string;
       sdp: RTCSessionDescriptionInit;
     }
@@ -78,21 +84,8 @@ function randomId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-async function publish(topic: string, payload: SignalPayload): Promise<void> {
-  try {
-    await fetch(`${NTFY_BASE}/${encodeURIComponent(topic)}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "text/plain",
-        Cache: "no",
-        Firebase: "no",
-      },
-      body: JSON.stringify(payload),
-      keepalive: true,
-    });
-  } catch {
-    // Signaling is best-effort; the WebRTC retry loop handles failures.
-  }
+function later(ms: number, task: () => void) {
+  window.setTimeout(task, ms);
 }
 
 function waitForIce(pc: RTCPeerConnection, timeout = 9000): Promise<void> {
@@ -114,89 +107,89 @@ function waitForIce(pc: RTCPeerConnection, timeout = 9000): Promise<void> {
   });
 }
 
-class NtfyBus {
-  private ws: WebSocket | null = null;
+let supabase: SupabaseClient | null = null;
+
+function getSupabase(): SupabaseClient {
+  if (!supabase) {
+    supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+      realtime: { params: { eventsPerSecond: 20 } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return supabase;
+}
+
+class SignalBus {
+  private channel: RealtimeChannel | null = null;
   private destroyed = false;
-  private retry = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
   private opened = false;
 
   constructor(
-    private topic: string,
+    topic: string,
     private onPayload: (payload: SignalPayload) => void,
     private onOpen: () => void,
     private onFail: () => void,
   ) {
-    this.connect();
+    this.connect(topic);
     window.setTimeout(() => {
       if (!this.opened && !this.destroyed) this.onFail();
-    }, 12000);
+    }, 15000);
   }
 
-  private connect() {
+  private connect(topic: string) {
     if (this.destroyed) return;
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(`${NTFY_WS_BASE}/${encodeURIComponent(this.topic)}/ws`);
-    } catch {
-      this.schedule();
-      return;
-    }
-    this.ws = ws;
+    const channel = getSupabase().channel(topic, {
+      config: { broadcast: { self: false } },
+    });
+    this.channel = channel;
 
-    ws.onopen = () => {
-      this.retry = 0;
-      if (!this.opened) {
+    channel.on("broadcast", { event: "signal" }, ({ payload }) => {
+      if (this.destroyed) return;
+      const data = payload as SignalPayload;
+      if (data && typeof data === "object" && "type" in data) {
+        this.onPayload(data);
+      }
+    });
+
+    channel.subscribe((status) => {
+      if (this.destroyed) return;
+      if (status === "SUBSCRIBED" && !this.opened) {
         this.opened = true;
         this.onOpen();
       }
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const outer = JSON.parse(String(event.data)) as { event?: string; message?: string };
-        if (outer.event !== "message" || typeof outer.message !== "string") return;
-        const payload = JSON.parse(outer.message) as SignalPayload;
-        if (payload && typeof payload === "object" && "type" in payload) {
-          this.onPayload(payload);
-        }
-      } catch {
-        // ignore malformed relay messages
+      if (!this.opened && (status === "CHANNEL_ERROR" || status === "TIMED_OUT")) {
+        this.onFail();
       }
-    };
-
-    ws.onclose = () => {
-      if (!this.destroyed) this.schedule();
-    };
-
-    ws.onerror = () => {
-      try {
-        ws.close();
-      } catch {
-        // ignore
-      }
-    };
+    });
   }
 
-  private schedule() {
-    if (this.destroyed || this.timer) return;
-    const delay = Math.min(1000 * 2 ** this.retry, 10000);
-    this.retry += 1;
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      this.connect();
-    }, delay);
+  async send(_topic: string, payload: SignalPayload): Promise<boolean> {
+    for (let attempt = 0; attempt < 3 && !this.destroyed; attempt += 1) {
+      if (this.opened && this.channel) {
+        try {
+          const result = await this.channel.send({
+            type: "broadcast",
+            event: "signal",
+            payload,
+          });
+          if (result === "ok") return true;
+        } catch {
+          // retry below
+        }
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 400 * (attempt + 1)));
+    }
+    return false;
   }
 
   destroy() {
     this.destroyed = true;
-    if (this.timer) clearTimeout(this.timer);
     try {
-      this.ws?.close();
+      void this.channel?.unsubscribe();
     } catch {
       // ignore
     }
-    this.ws = null;
+    this.channel = null;
   }
 }
 
@@ -209,6 +202,7 @@ export interface PeerConn {
   closed: boolean;
   createdAt: number;
   session?: string;
+  answerSdp?: RTCSessionDescriptionInit;
 }
 
 type HostCallbacks = {
@@ -221,7 +215,7 @@ type HostCallbacks = {
 };
 
 export class HostPeer {
-  private bus: NtfyBus;
+  private bus: SignalBus;
   private connections = new Map<string, PeerConn>();
   private callbacks: HostCallbacks;
   private code: string;
@@ -231,8 +225,8 @@ export class HostPeer {
   constructor(code: string, callbacks: HostCallbacks) {
     this.code = code.toUpperCase();
     this.callbacks = callbacks;
-    this.bus = new NtfyBus(
-      hostTopic(code),
+    this.bus = new SignalBus(
+      roomTopic(code),
       (payload) => this.handlePayload(payload),
       () => {
         if (this.destroyed) return;
@@ -242,7 +236,7 @@ export class HostPeer {
       () => {
         if (this.destroyed) return;
         this.callbacks.onError(
-          "Не удалось подключиться к signaling-серверу ntfy.sh. Проверьте интернет и попробуйте снова.",
+          "Не удалось подключиться к серверу игры. Проверьте интернет и попробуйте снова.",
         );
       },
     );
@@ -251,7 +245,9 @@ export class HostPeer {
   private handlePayload(payload: SignalPayload) {
     if (this.destroyed) return;
 
-    if (payload.type === "hello") {
+    // A join carries both the player's identity and the SDP offer in one
+    // message, so one round trip is enough to establish the connection.
+    if (payload.type === "join") {
       let conn = this.connections.get(payload.playerId);
       if (!conn || conn.closed) {
         conn = this.createConnection(payload.playerId);
@@ -267,13 +263,15 @@ export class HostPeer {
         },
         conn,
       );
-      return;
-    }
-
-    if (payload.type === "offer") {
-      let conn = this.connections.get(payload.from);
-      if (!conn || conn.closed) {
-        conn = this.createConnection(payload.from);
+      // Repeated joins are normal: a signaling message can be lost. If this
+      // session already has an answer, resend it instead of renegotiating.
+      if (
+        conn.session === payload.session &&
+        conn.answerSdp &&
+        conn.pc?.signalingState === "stable"
+      ) {
+        void this.sendAnswer(conn, payload.session, conn.answerSdp);
+        return;
       }
       void this.acceptOffer(conn, payload);
       return;
@@ -301,7 +299,7 @@ export class HostPeer {
 
   private async acceptOffer(
     conn: PeerConn,
-    payload: Extract<SignalPayload, { type: "offer" }>,
+    payload: Extract<SignalPayload, { type: "join" }>,
   ) {
     if (conn.closed) return;
     this.teardownPc(conn);
@@ -324,19 +322,37 @@ export class HostPeer {
       await pc.setLocalDescription(answer);
       await waitForIce(pc);
       if (conn.closed || conn.pc !== pc) return;
-      await publish(clientTopic(this.code, conn.id), {
-        type: "answer",
-        from: "host",
-        to: conn.id,
-        session: payload.session,
-        sdp: {
-          type: pc.localDescription?.type ?? "answer",
-          sdp: pc.localDescription?.sdp ?? "",
-        },
-      });
+      const sdp: RTCSessionDescriptionInit = {
+        type: pc.localDescription?.type ?? "answer",
+        sdp: pc.localDescription?.sdp ?? "",
+      };
+      conn.answerSdp = sdp;
+      void this.sendAnswer(conn, payload.session, sdp);
     } catch {
       this.closeConnection(conn);
     }
+  }
+
+  private sendAnswer(
+    conn: PeerConn,
+    session: string,
+    sdp: RTCSessionDescriptionInit,
+  ) {
+    const message: SignalPayload = {
+      type: "answer",
+      from: "host",
+      to: conn.id,
+      session,
+      sdp,
+    };
+    void this.bus.send(clientTopic(this.code, conn.id), message);
+    // Repeat the answer with jitter so a single lost broadcast cannot stall the handshake.
+    later(350, () => {
+      if (!conn.closed) void this.bus.send(clientTopic(this.code, conn.id), message);
+    });
+    later(900, () => {
+      if (!conn.closed) void this.bus.send(clientTopic(this.code, conn.id), message);
+    });
   }
 
   private attachChannel(conn: PeerConn, channel: RTCDataChannel) {
@@ -436,7 +452,7 @@ export class HostPeer {
   destroy() {
     this.destroyed = true;
     for (const conn of this.connections.values()) {
-      void publish(clientTopic(this.code, conn.id), { type: "host-left" });
+      void this.bus.send(clientTopic(this.code, conn.id), { type: "host-left" });
       conn.closed = true;
       this.teardownPc(conn);
     }
@@ -454,7 +470,7 @@ type ClientCallbacks = {
 };
 
 export class ClientPeer {
-  private bus: NtfyBus;
+  private bus: SignalBus;
   private pc: RTCPeerConnection | null = null;
   private channel: RTCDataChannel | null = null;
   private callbacks: ClientCallbacks;
@@ -467,6 +483,9 @@ export class ClientPeer {
   private attempts = 0;
   private busReady = false;
   private session = "";
+  private answerSeen = false;
+  private handshakeTimer: number | null = null;
+  private localOffer: RTCSessionDescriptionInit | null = null;
 
   constructor(
     code: string,
@@ -476,8 +495,8 @@ export class ClientPeer {
     this.code = code.toUpperCase();
     this.hello = hello;
     this.callbacks = callbacks;
-    this.bus = new NtfyBus(
-      clientTopic(code, hello.playerId),
+    this.bus = new SignalBus(
+      roomTopic(code),
       (payload) => this.handleSignal(payload),
       () => {
         this.busReady = true;
@@ -486,7 +505,7 @@ export class ClientPeer {
       () => {
         if (!this.destroyed) {
           this.callbacks.onError(
-            "Не удалось подключиться к signaling-серверу ntfy.sh. Проверьте интернет и попробуйте снова.",
+            "Не удалось подключиться к серверу игры. Проверьте интернет и попробуйте снова.",
           );
         }
       },
@@ -503,7 +522,9 @@ export class ClientPeer {
 
     if (payload.type !== "answer" || payload.from !== "host") return;
     if (payload.to !== this.hello.playerId || payload.session !== this.session) return;
+    if (this.answerSeen) return;
     if (!this.pc || this.pc.signalingState === "stable") return;
+    this.answerSeen = true;
 
     void this.pc
       .setRemoteDescription(payload.sdp)
@@ -515,6 +536,7 @@ export class ClientPeer {
     this.destroyPeer();
 
     this.session = randomId("s");
+    this.answerSeen = false;
     const pc = new RTCPeerConnection(RTC_CONFIG);
     this.pc = pc;
 
@@ -527,29 +549,36 @@ export class ClientPeer {
     };
 
     try {
-      await publish(hostTopic(this.code), {
-        type: "hello",
-        playerId: this.hello.playerId,
-        name: this.hello.name,
-        avatar: this.hello.avatar,
-        rejoin: this.hello.rejoin,
-        session: this.session,
-      });
+      // Stagger simultaneous joins so clients do not collide on first connect.
+      await new Promise((resolve) => window.setTimeout(resolve, Math.random() * 900));
+      if (this.destroyed || this.pc !== pc) return;
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await waitForIce(pc);
       if (this.destroyed || this.pc !== pc) return;
 
-      await publish(hostTopic(this.code), {
-        type: "offer",
-        from: this.hello.playerId,
+      this.localOffer = {
+        type: pc.localDescription?.type ?? "offer",
+        sdp: pc.localDescription?.sdp ?? "",
+      };
+      const join: SignalPayload = {
+        type: "join",
+        playerId: this.hello.playerId,
+        name: this.hello.name,
+        avatar: this.hello.avatar,
+        rejoin: this.hello.rejoin,
         session: this.session,
-        sdp: {
-          type: pc.localDescription?.type ?? "offer",
-          sdp: pc.localDescription?.sdp ?? "",
-        },
-      });
+        sdp: this.localOffer,
+      };
+      await this.bus.send(hostTopic(this.code), join);
+
+      // Repeat the join until the host's answer arrives; the host resends a
+      // cached answer on repeats so a lost message cannot stall the handshake.
+      this.handshakeTimer = window.setInterval(() => {
+        if (this.destroyed || this.connected || this.pc !== pc) return;
+        void this.bus.send(hostTopic(this.code), join);
+      }, 4000);
     } catch {
       this.scheduleReconnect();
       return;
@@ -563,7 +592,7 @@ export class ClientPeer {
         );
         this.scheduleReconnect();
       }
-    }, 18000);
+    }, 24000);
   }
 
   private attachChannel(channel: RTCDataChannel) {
@@ -573,6 +602,8 @@ export class ClientPeer {
       if (this.destroyed) return;
       this.connected = true;
       this.attempts = 0;
+      if (this.handshakeTimer) clearInterval(this.handshakeTimer);
+      this.handshakeTimer = null;
       if (this.connectTimer) clearTimeout(this.connectTimer);
       if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -606,6 +637,9 @@ export class ClientPeer {
   private destroyPeer() {
     if (this.connectTimer) clearTimeout(this.connectTimer);
     this.connectTimer = null;
+    if (this.handshakeTimer) clearInterval(this.handshakeTimer);
+    this.handshakeTimer = null;
+    this.localOffer = null;
     if (this.channel) {
       this.channel.onopen = null;
       this.channel.onmessage = null;
@@ -659,7 +693,7 @@ export class ClientPeer {
     this.destroyed = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.connectTimer) clearTimeout(this.connectTimer);
-    void publish(hostTopic(this.code), { type: "bye", from: this.hello.playerId });
+    void this.bus.send(hostTopic(this.code), { type: "bye", from: this.hello.playerId });
     this.destroyPeer();
     this.bus.destroy();
   }

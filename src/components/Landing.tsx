@@ -278,7 +278,7 @@ export function Landing() {
                 <p className="text-center text-[10px] leading-relaxed text-bunker-500">
                   Создавая комнату, вы становитесь хостом. Ссылку и код можно передать друзьям.
                   <br />
-                  Рукопожатие идёт через публичный ntfy.sh, игровые данные — напрямую между браузерами.
+                  Рукопожатие идёт через Supabase Realtime, игровые данные — напрямую между браузерами.
                 </p>
               </div>
             </div>
@@ -286,7 +286,7 @@ export function Landing() {
 
           <div className="mt-3 flex items-center justify-between px-1 text-[10px] text-bunker-500">
             <span className="flex items-center gap-1.5">
-              <ShieldCheck size={12} /> P2P WebRTC · signaling ntfy.sh
+              <ShieldCheck size={12} /> P2P WebRTC · Supabase Realtime
             </span>
             <span>v1.0 · RU</span>
           </div>
