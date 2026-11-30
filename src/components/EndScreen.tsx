@@ -25,7 +25,7 @@ export function EndScreen({
   const iWon = myId ? room.winnerIds.includes(myId) : false;
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
+    <div className="relative min-h-dvh overflow-hidden">
       <div className="pointer-events-none absolute inset-0 bunker-grid opacity-40" />
       <div className="pointer-events-none absolute left-1/2 top-0 h-96 w-[700px] -translate-x-1/2 rounded-full bg-toxic/5 blur-[120px]" />
 
@@ -44,7 +44,7 @@ export function EndScreen({
           <Badge tone="good" className="mb-3">
             <span className="h-1.5 w-1.5 rounded-full bg-toxic" /> партия завершена
           </Badge>
-          <h1 className="font-display text-[clamp(2.6rem,8vw,5rem)] font-bold uppercase leading-none tracking-tight text-bunker-100">
+          <h1 className="font-display text-[clamp(2.1rem,10.5vw,5rem)] font-bold uppercase leading-none tracking-tight text-bunker-100">
             Бункер закрыт
           </h1>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-bunker-300">

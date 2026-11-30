@@ -19,7 +19,8 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-xs gap-1.5 rounded-lg",
+  // На телефоне кнопки «sm» выше (40px) — комфортнее тапать пальцем.
+  sm: "h-10 px-3 text-xs gap-1.5 rounded-lg sm:h-8",
   md: "h-10 px-4 text-sm gap-2 rounded-xl",
   lg: "h-12 px-6 text-base gap-2.5 rounded-xl",
   icon: "h-10 w-10 rounded-xl",

@@ -61,7 +61,7 @@ function Select({
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(Number(event.target.value))}
-      className="h-8 rounded-lg border border-bunker-500/70 bg-bunker-900 px-2 text-xs text-bunker-100 focus:border-toxic/60 focus:outline-none disabled:opacity-50"
+      className="h-10 rounded-lg border border-bunker-500/70 bg-bunker-900 px-2 text-base text-bunker-100 focus:border-toxic/60 focus:outline-none disabled:opacity-50 sm:h-8 sm:text-xs"
     >
       {options.map((option) => (
         <option key={option.value} value={option.value}>
@@ -115,7 +115,7 @@ export function Lobby() {
   const canStart = room.players.length >= MIN_PLAYERS && isHost;
 
   return (
-    <div className="relative min-h-screen">
+    <div className="relative min-h-dvh">
       <div className="pointer-events-none absolute inset-0 bunker-grid opacity-40" />
       <header className="relative z-10 border-b border-bunker-700/50 bg-bunker-950/60 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -153,7 +153,7 @@ export function Lobby() {
               </Badge>
             </div>
             <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-4">
                 <div className="flex h-16 min-w-[9rem] items-center justify-center rounded-xl border border-toxic/30 bg-toxic/[0.06] px-4 font-mono text-2xl tracking-[0.22em] text-toxic glow-text">
                   {room.code}
                 </div>

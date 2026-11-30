@@ -11,6 +11,15 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  background-color: #080a09;
+  /* Разрешает панорамирование и масштаб щипком, но отключает
+     зум по двойному тапу — стандарт для мобильных интерфейсов. */
+  touch-action: manipulation;
+  /* Никакого pull-to-refresh посреди партии (корневой скроллер — html). */
+  overscroll-behavior: none;
+}
+
 html,
 body,
 #root {
@@ -23,7 +32,16 @@ body {
     radial-gradient(circle at 12% -10%, rgba(182, 243, 107, 0.07), transparent 38%),
     radial-gradient(circle at 88% 8%, rgba(245, 181, 68, 0.05), transparent 32%),
     linear-gradient(180deg, #0b0f0c 0%, #080a09 55%, #060807 100%);
-  background-attachment: fixed;
+  /* iOS Safari не поддерживает fixed-фон нормально и подтормаживает с ним. */
+  background-attachment: scroll;
+  /* Не даём случайного pull-to-refresh посреди партии. */
+  overscroll-behavior: none;
+}
+
+@media (min-width: 1024px) {
+  body {
+    background-attachment: fixed;
+  }
 }
 
 ::selection {
@@ -105,6 +123,16 @@ body {
 }
 
 @layer utilities {
+  /* Динамическая высота окна: учитывает скрывающуюся панель Safari
+     и открытую клавиатуру на Android. */
+  .h-dvh {
+    height: 100vh;
+    height: 100dvh;
+  }
+  .min-h-dvh {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
   .safe-bottom {
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }

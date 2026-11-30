@@ -143,6 +143,9 @@ export function GameTable() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"table" | "chat">("table");
+  // На узких экранах стол и чат живут на двух вкладках: в режиме чата
+  // колонка растягивается на всё свободное место под шапкой.
+  const chatView = mobileTab === "chat";
 
   const me = room.players.find((player) => player.id === myId);
   const current = currentPlayer(room);
@@ -190,16 +193,21 @@ export function GameTable() {
       messages={room.chat}
       myId={myId}
       onSend={sendChat}
-      className="h-full"
+      className={cn("h-full", chatView && "min-h-0 flex-1 lg:h-full")}
       disabled={!me}
     />
   );
 
   return (
-    <div className="relative min-h-screen">
+    <div
+      className={cn(
+        "relative min-h-dvh",
+        chatView && "flex h-dvh flex-col lg:block lg:h-auto",
+      )}
+    >
       <div className="pointer-events-none absolute inset-0 bunker-grid opacity-30" />
 
-      <header className="sticky top-0 z-30 border-b border-bunker-700/60 bg-bunker-950/85 backdrop-blur">
+      <header className="sticky top-0 z-30 shrink-0 border-b border-bunker-700/60 bg-bunker-950/85 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
           <div className="flex items-center gap-2.5">
             <Logo compact />
@@ -228,16 +236,21 @@ export function GameTable() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-[1500px] px-3 py-3 sm:px-5">
-        <div className="mb-3">
+      <main
+        className={cn(
+          "relative z-10 mx-auto max-w-[1500px] px-3 py-3 sm:px-5",
+          chatView && "flex min-h-0 flex-1 flex-col lg:block",
+        )}
+      >
+        <div className={cn("mb-3", chatView && "hidden lg:block")}>
           <PhaseStepper phase={room.phase} />
         </div>
 
-        <div className="mb-3 flex items-center gap-1 rounded-xl border border-bunker-600/60 bg-bunker-900/60 p-1 lg:hidden">
+        <div className="mb-3 flex shrink-0 items-center gap-1 rounded-xl border border-bunker-600/60 bg-bunker-900/60 p-1 lg:hidden">
           <button
             onClick={() => setMobileTab("table")}
             className={cn(
-              "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider transition",
+              "flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider transition",
               mobileTab === "table" ? "bg-toxic text-bunker-950" : "text-bunker-300",
             )}
           >
@@ -246,7 +259,7 @@ export function GameTable() {
           <button
             onClick={() => setMobileTab("chat")}
             className={cn(
-              "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider transition",
+              "flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider transition",
               mobileTab === "chat" ? "bg-toxic text-bunker-950" : "text-bunker-300",
             )}
           >
@@ -259,7 +272,12 @@ export function GameTable() {
           </button>
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-[250px_minmax(0,1fr)_330px]">
+        <div
+          className={cn(
+            "grid gap-3 lg:grid-cols-[250px_minmax(0,1fr)_330px]",
+            chatView && "min-h-0 flex-1 lg:block",
+          )}
+        >
           <aside className="hidden lg:block">
             <div className="sticky top-[72px] rounded-2xl border border-bunker-600/70 bg-bunker-850/70 p-3.5">
               <BunkerPanel room={room} />
@@ -599,8 +617,21 @@ export function GameTable() {
             </div>
           </section>
 
-          <aside className={cn("min-w-0", mobileTab === "table" && "hidden lg:block")}>
-            <div className="sticky top-[72px] h-[calc(100vh-92px)] min-h-[420px] rounded-2xl border border-bunker-600/70 bg-bunker-850/70 p-3.5">
+          <aside
+            className={cn(
+              "min-w-0",
+              mobileTab === "table" && "hidden lg:block",
+              chatView && "flex min-h-0 flex-col lg:block",
+            )}
+          >
+            <div
+              className={cn(
+                "rounded-2xl border border-bunker-600/70 bg-bunker-850/70 p-3.5",
+                chatView
+                  ? "flex min-h-0 flex-1 flex-col border-0 bg-transparent p-2 lg:sticky lg:top-[72px] lg:block lg:h-[calc(100vh-92px)] lg:min-h-[420px] lg:border lg:bg-bunker-850/70 lg:p-3.5"
+                  : "sticky top-[72px] h-[calc(100vh-92px)] min-h-[420px]",
+              )}
+            >
               {chatPanel}
             </div>
           </aside>

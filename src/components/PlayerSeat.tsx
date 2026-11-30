@@ -76,7 +76,7 @@ export function PlayerSeat({
       {canKick && (
         <button
           onClick={onKick}
-          className="rounded-md p-1 text-bunker-500 opacity-0 transition hover:bg-blood/15 hover:text-rose-300 group-hover:opacity-100"
+          className="rounded-md p-2 text-bunker-500 opacity-100 transition hover:bg-blood/15 hover:text-rose-300 sm:p-1 sm:opacity-0 sm:group-hover:opacity-100"
           title="Исключить"
         >
           <UserX size={14} />

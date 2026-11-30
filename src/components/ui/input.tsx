@@ -33,7 +33,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             ref={ref}
             className={cn(
-              "h-11 w-full rounded-xl border border-bunker-500/70 bg-bunker-900/80 px-3 text-sm text-bunker-100",
+              // text-base (16px) на мобильных — иначе iOS Safari
+              // автоматически зумит страницу при фокусе на поле.
+              "h-11 w-full rounded-xl border border-bunker-500/70 bg-bunker-900/80 px-3 text-base text-bunker-100 sm:text-sm",
               "placeholder:text-bunker-400/70 shadow-inner shadow-black/20",
               "focus:border-toxic/60 focus:outline-none focus:ring-2 focus:ring-toxic/15",
               "transition-colors",

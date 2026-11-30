@@ -42,7 +42,7 @@ export function Chat({
       </div>
       <div
         ref={listRef}
-        className="scrollbar-none min-h-0 flex-1 space-y-2 overflow-y-auto rounded-xl border border-bunker-600/50 bg-bunker-950/50 p-2.5"
+        className="scrollbar-none min-h-0 flex-1 space-y-2 overscroll-contain overflow-y-auto rounded-xl border border-bunker-600/50 bg-bunker-950/50 p-2.5"
       >
         {messages.length === 0 && (
           <p className="py-6 text-center text-xs text-bunker-500">Сообщений пока нет</p>
@@ -100,12 +100,12 @@ export function Chat({
           maxLength={400}
           disabled={disabled}
           placeholder={disabled ? "Чат недоступен" : "Написать в канал…"}
-          className="h-10 min-w-0 flex-1 rounded-xl border border-bunker-500/70 bg-bunker-900/80 px-3 text-xs text-bunker-100 placeholder:text-bunker-500 focus:border-toxic/50 focus:outline-none focus:ring-2 focus:ring-toxic/10 disabled:opacity-50"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-bunker-500/70 bg-bunker-900/80 px-3 text-base text-bunker-100 placeholder:text-bunker-500 focus:border-toxic/50 focus:outline-none focus:ring-2 focus:ring-toxic/10 disabled:opacity-50 sm:h-10 sm:text-xs"
         />
         <button
           onClick={submit}
           disabled={disabled || !text.trim()}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-toxic/40 bg-toxic/10 text-toxic transition hover:bg-toxic/20 disabled:opacity-40"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-toxic/40 bg-toxic/10 text-toxic transition hover:bg-toxic/20 disabled:opacity-40 sm:h-10 sm:w-10"
           aria-label="Отправить"
         >
           <Send size={15} />
